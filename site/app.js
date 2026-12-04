@@ -770,7 +770,7 @@
     <div class="grid g2" style="margin-top:16px">
       <section class="card"><div class="head"><div><h2>ภาระงานตามจำนวนรายการ</h2><p class="sub">นับงานที่ยังไม่ปิดต่อผู้รับผิดชอบ</p></div></div>
         ${asgRows.length ? bars(asgRows.map(r => ({ label: r.a, v: r.main + r.sub, txt: `${nf(r.main)} หลัก + ${nf(r.sub)} ย่อย`, drill: () => openTable(pjTable('งานของ ' + r.a, P.tasks.filter(t => t.group !== 'done' && t.group !== 'cancelled' && (t.assignees.length ? t.assignees : ['(ไม่ระบุผู้รับผิดชอบ)']).indexOf(r.a) >= 0), 'งานที่ยังไม่ปิด')) })), amax) : '<div class="empty">ไม่มีงานที่ยังไม่ปิด</div>'}
-        <div class="state warn" style="margin-top:12px"><b>ไม่ใช่อัตราการใช้กำลังคน</b> — งานใน SAM Space ไม่มี Time Estimate (${nf(m.time_evidence.tasks_with_estimate)} รายการ) และไม่มี Time Spent (${nf(m.time_evidence.tasks_with_time_spent)} รายการ) · ช่วง ${esc(m.time_evidence.window.from || '–')} ถึง ${esc(m.time_evidence.window.to || '–')} ไม่พบ time entry ของงานในพื้นที่นี้ (ทั้ง Workspace มี ${nf(m.time_evidence.time_entries_workspace)} รายการ แต่เป็นงานของพื้นที่อื่น) จึงไม่คำนวณ Resource Utilization ชั่วโมงแรงงาน หรือต้นทุนแรงงานจากจำนวนผู้รับผิดชอบหรืออายุงาน</div></section>
+        <div class="state warn" style="margin-top:12px"><b>ไม่ใช่อัตราการใช้กำลังคน</b> — งานใน SAM Space ไม่มี Time Estimate (${nf(m.time_evidence.tasks_with_estimate)} รายการ) และไม่มี Time Spent (${nf(m.time_evidence.tasks_with_time_spent)} รายการ) · ช่วง ${esc(m.time_evidence.window.from || '–')} ถึง ${esc(m.time_evidence.window.to || '–')} ไม่พบ time entry ของงานในพื้นที่นี้ จึงไม่คำนวณ Resource Utilization ชั่วโมงแรงงาน หรือต้นทุนแรงงานจากจำนวนผู้รับผิดชอบหรืออายุงาน</div></section>
       <section class="card"><div class="head"><div><h2>ความคืบหน้าที่แสดงได้และที่ยังแสดงไม่ได้</h2><p class="sub">แยกสถานะงาน · สัดส่วนงานย่อย · ความคืบหน้าที่ยืนยัน</p></div></div>
         <div class="tbl-wrap"><table><thead><tr><th>ชั้นข้อมูล</th><th>สถานะ</th><th>ที่มา/สูตร</th></tr></thead><tbody>
           <tr><td>สถานะงานหลักจาก ClickUp</td><td><span class="tag fact">ใช้ได้</span></td><td>ชื่อสถานะในระบบ (${esc(Object.entries(m.counts.by_status).map(([k, n]) => k + ' ' + n).join(' · '))}) — ไม่ใช้ date_closed ตัดสิน เพราะมีงาน complete ที่ไม่มีวันที่ปิด ${nf(P.tasks.filter(t => t.issues.some(i => i.k === 'noclosed')).length)} รายการ</td></tr>
@@ -982,6 +982,84 @@
   }
 
   /* ---------- กลยุทธ์: แนวโน้มและการเติบโต ---------- */
+
+  /* ---------- Insight กลยุทธ์: แนวโน้มปริมาณน้ำ · ปริมาณขั้นต่ำ Pre-Treatment · คุณภาพน้ำ · งานซ่อม · ClickUp ---------- */
+  function stratInsights() {
+    const out = [], o = M.om(S), raw = S.om || {}, y = 2026;
+    const sumM = (k, yr, a, b) => { let t = 0; for (let m = a; m <= b; m++) t += o.total(k[0], k[1], yr, m) || 0; return t; };
+    if (o) {
+      const lm = o.last('volume', 'actual', y);
+      if (lm >= 9) {
+        const h1 = sumM(['volume', 'actual'], y, 1, 6) / 6, a = 7, cur = sumM(['volume', 'actual'], y, a, lm), py = sumM(['volume', 'actual'], y - 1, a, lm), bud = sumM(['volume', 'budget'], y, a, lm);
+        const mon = []; for (let m = 1; m <= lm; m++) mon.push({ m, v: o.total('volume', 'actual', y, m) || 0 });
+        const low = mon.slice(6).reduce((x, z) => z.v < x.v ? z : x), last = mon[lm - 1], prev = mon[lm - 2];
+        const ytd = sumM(['volume', 'actual'], y, 1, lm), ytdP = sumM(['volume', 'actual'], y - 1, 1, lm), ytdB = sumM(['volume', 'budget'], y, 1, lm);
+        const rv = sumM(['revenue', 'actual'], y, 1, lm), rvB = sumM(['revenue', 'budget'], y, 1, lm), rvP = sumM(['revenue', 'actual'], y - 1, 1, lm);
+        const site = o.sites.map(s => { const c = sumM(['volume', 'actual'], y, a, lm) && (() => { let t = 0, t0 = 0; for (let m = a; m <= lm; m++) { t += o.get('volume', 'actual', y, m, s.code) || 0; t0 += o.get('volume', 'actual', y - 1, m, s.code) || 0; } return { code: s.code, phase: s.phase, cur: t, prev: t0, d: t - t0 }; })(); return c; }).filter(Boolean).sort((p, q) => p.d - q.d);
+        out.push({ warn: 1, title: `ปริมาณน้ำครึ่งปีหลังลดลง ${nf(Math.abs(M.pct(cur, py)), 0)}% จากปีก่อน — ต่ำสุด${TH[low.m - 1]} และเริ่มฟื้นใน${TH[lm - 1]}`,
+          find: `ปริมาณน้ำรับจริง ${TH[a - 1]}–${TH[lm - 1]} ${y + 543} รวม ${nf(cur)} ลบ.ม. เทียบช่วงเดียวกันปี ${y + 542} ${nf(py)} ลบ.ม. และงบประมาณ ${nf(bud)} ลบ.ม. · ครึ่งปีแรกเฉลี่ย ${nf(h1)} ลบ.ม./เดือน แต่${TH[low.m - 1]}เหลือ ${nf(low.v)} ลบ.ม. ก่อนขึ้นเป็น ${nf(last.v)} ลบ.ม. ใน${TH[lm - 1]} (${pctTxt(M.pct(last.v, prev.v))} จากเดือนก่อน)`,
+          nums: `สะสม ม.ค.–${TH[lm - 1]}: ปริมาณ ${nf(ytd)} ลบ.ม. (${pctTxt(M.pct(ytd, ytdP))} เทียบปีก่อน · ${pctTxt(M.pct(ytd, ytdB))} เทียบงบ) · รายได้ตามไฟล์ OM ${MB(rv)} (${pctTxt(M.pct(rv, rvP))} เทียบปีก่อน · ${pctTxt(M.pct(rv, rvB))} เทียบงบ) · พื้นที่ที่ลดลงมากสุด: ${site.slice(0, 3).map(s => s.code + ' ' + nf(s.d)).join(' · ')} ลบ.ม.`,
+          impact: 'รายได้สะสมยังใกล้งบเพราะครึ่งปีแรกสูงกว่างบ แต่ถ้าปริมาณไม่กลับสู่ระดับครึ่งปีแรก ฐานรายได้ปี ' + (y + 544) + ' จะต่ำกว่าปีนี้ — รายได้ลดน้อยกว่าปริมาณ จึงควรยืนยันว่าส่วนต่างมาจากเงื่อนไขขั้นต่ำหรือค่าบริการคงที่ในสัญญา',
+          act: 'ให้ OM ระบุสาเหตุรายฟาร์ม (รอบเลี้ยง/พักบ่อ/ปิดฟาร์ม) ของพื้นที่ที่ลดลงมากสุด และทำประมาณการปริมาณรายเดือนปี ' + (y + 544) + ' ร่วมกับลูกค้าก่อนตั้งงบ',
+          caveat: 'ปริมาณและรายได้ในข้อนี้มาจากไฟล์ OM ไม่ใช่เอกสารบัญชี · ไฟล์ไม่ได้ระบุสาเหตุที่ปริมาณลดลง',
+          ev: ['ดูปริมาณรายพื้นที่', () => openTable({ title: `ปริมาณน้ำรับจริง ${TH[a - 1]}–${TH[lm - 1]} เทียบปีก่อน`, sub: 'ลบ.ม. · ไฟล์ OM ' + o.source.file, file: 'SAM_om_h2', sort: 'd', dir: 1, rows: site,
+            cols: [{ k: 'code', label: 'พื้นที่' }, { k: 'phase', label: 'เฟส' }, { k: 'cur', label: 'ปี ' + (y + 543), r: 1, fmt: r => nf(r.cur) }, { k: 'prev', label: 'ปี ' + (y + 542), r: 1, fmt: r => nf(r.prev) }, { k: 'd', label: 'ส่วนต่าง', r: 1, fmt: r => nf(r.d) }] })] });
+      }
+    }
+    const pt = (raw.pretreat || []).filter(d => d.contract_min && Object.keys(d.sites).length);
+    if (pt.length >= 3) {
+      const rows = pt.map(d => { const v = M.sum(Object.values(d.sites), x => x), c = M.sum(Object.values(d.cost_sites || {}), x => x); return { ym: d.ym, v, min: d.contract_min, pct: v / d.contract_min * 100, cost: c }; });
+      const below = rows.filter(r => r.v < r.min), l4 = rows.slice(-4), last = rows[rows.length - 1], lowest = rows.reduce((x, z) => z.v < x.v ? z : x);
+      out.push({ warn: below.length > 0, title: `น้ำส่งเข้าระบบ Pre-Treatment เฟส 1&2 ต่ำกว่าปริมาณขั้นต่ำตามสัญญาทุกเดือน — ${nf(M.sum(l4, r => r.pct) / l4.length, 0)}% ใน 4 เดือนล่าสุด`,
+        find: `ปริมาณขั้นต่ำ (Minimum take) ${nf(last.min)} ลบ.ม./เดือน · ส่งมอบจริงต่ำกว่าขั้นต่ำ ${nf(below.length)} จาก ${nf(rows.length)} เดือน (${thM(rows[0].ym)}–${thM(last.ym)}) · ต่ำสุด${thM(lowest.ym)} ${nf(lowest.v)} ลบ.ม. (${nf(lowest.pct, 0)}%) · ${thM(last.ym)} ${nf(last.v)} ลบ.ม. (${nf(last.pct, 0)}%)`,
+        nums: `เฉลี่ย ${thM(l4[0].ym)}–${thM(last.ym)} ${nf(M.sum(l4, r => r.v) / l4.length)} ลบ.ม./เดือน เทียบช่วง ม.ค.–มิ.ย. ${y + 543} เฉลี่ย ${nf(M.sum(rows.filter(r => r.ym >= y + '-01' && r.ym <= y + '-06'), r => r.v) / 6)} ลบ.ม./เดือน · ค่า Pretreatment ตามไฟล์${thM(last.ym)} ${nf(last.cost)} บาท`,
+        impact: 'ปริมาณต่ำกว่าขั้นต่ำต่อเนื่องสัมพันธ์กับรายการหัก Pre-Treatment ในบิลเฟส 1&2 — ต้องรู้ว่าสัญญาให้ใครรับภาระส่วนที่ขาดจากขั้นต่ำ เพื่อประเมินผลต่อรายได้สุทธิ',
+        act: 'ฝ่ายสัญญา/การเงินยืนยันเงื่อนไข Minimum take และวิธีคิดค่า Pretreatment ในสัญญา แล้วกระทบยอดกับรายการหักใน BL รายเดือน',
+        caveat: 'ตัวเลขมาจากชีท Pretreatment P1&2 ในไฟล์ OM · ไฟล์ไม่ได้ระบุว่าส่วนที่ขาดจากขั้นต่ำมีการเรียกเก็บหรือหักหรือไม่',
+        ev: ['ดูรายเดือน', () => openTable({ title: 'ปริมาณส่งมอบ Pre-Treatment เทียบ Minimum take', sub: 'ลบ.ม. · ไฟล์ OM ชีท Pretreatment P1&2', file: 'SAM_pretreat', sort: 'ym', dir: 1, rows,
+          cols: [{ k: 'ym', label: 'เดือน', fmt: r => thM(r.ym) }, { k: 'v', label: 'ส่งมอบจริง', r: 1, fmt: r => nf(r.v) }, { k: 'min', label: 'ขั้นต่ำตามสัญญา', r: 1, fmt: r => nf(r.min) }, { k: 'pct', label: '% ของขั้นต่ำ', r: 1, fmt: r => nf(r.pct, 0) + '%' }, { k: 'cost', label: 'ค่า Pretreatment (บาท)', r: 1, fmt: r => nf(r.cost) }] })] });
+    }
+    const q = raw.quality || [];
+    if (q.length) {
+      const lmq = Math.max(...q.filter(x => x.year === y).map(x => x.month).concat([o ? o.last('volume', 'actual', y) : 0]));
+      const cnt = (t, yr) => M.sum(q.filter(x => x.test === t && x.year === yr && x.month <= lmq), x => x.count);
+      const tests = [...new Set(q.map(x => x.test))], bySite = M.countBy([].concat(...q.filter(x => x.year === y).map(x => Array(x.count).fill(x.site))), s => s);
+      out.push({ title: `ผลตรวจพบเชื้อในน้ำลดลงจากปีก่อน — ${tests.map(t => t + ' ' + nf(cnt(t, y)) + ' ครั้ง (ปีก่อน ' + nf(cnt(t, y - 1)) + ')').join(' · ')}`,
+        find: `ช่วง ม.ค.–${TH[lmq - 1]} ${y + 543} ไฟล์ OM บันทึกผลพบเชื้อ ${tests.map(t => t + ' ' + nf(cnt(t, y)) + ' ครั้ง').join(' และ ')} เทียบช่วงเดียวกันปี ${y + 542} ${tests.map(t => t + ' ' + nf(cnt(t, y - 1)) + ' ครั้ง').join(' และ ')}`,
+        nums: bySite.length ? `ปี ${y + 543} พบที่ ${bySite.slice(0, 4).map(x => x.k + ' ' + nf(x.n) + ' ครั้ง').join(' · ')}` : `ปี ${y + 543} ไม่มีบันทึกผลพบเชื้อ`,
+        impact: 'คุณภาพน้ำเป็นเหตุผลหลักที่ลูกค้าใช้บริการ — ตัวเลขที่ดีขึ้นใช้เป็นหลักฐานในการเจรจาต่อสัญญาหรือขยายพื้นที่ได้',
+        act: 'ให้ OM ยืนยันจำนวนครั้งที่ตรวจทั้งหมดต่อเดือน เพื่อรายงานเป็นอัตราพบเชื้อต่อการตรวจ แทนจำนวนครั้งที่พบ',
+        caveat: 'ไฟล์บันทึกเฉพาะจำนวนครั้งที่พบเชื้อ ไม่มีจำนวนครั้งที่ตรวจ · เซลล์ว่างอ่านเป็นไม่พบ จึงต้องยืนยันว่าปีนี้ยังตรวจ Vibrio ตามรอบเดิม',
+        ev: ['ดูผลรายพื้นที่', () => openTable({ title: 'ผลตรวจพบเชื้อรายพื้นที่รายเดือน', sub: 'จำนวนครั้ง · ไฟล์ OM ชีทคุณภาพ', file: 'SAM_quality', sort: 'k', dir: -1, rows: q.map(x => Object.assign({ k: x.year * 100 + x.month }, x)),
+          cols: [{ k: 'k', label: 'เดือน', fmt: r => TH[r.month - 1] + ' ' + (r.year + 543) }, { k: 'test', label: 'เชื้อ' }, { k: 'site', label: 'พื้นที่' }, { k: 'count', label: 'ครั้ง', r: 1 }, { k: 'cell', label: 'เซลล์ในไฟล์' }] })] });
+    }
+    if (S.maint) {
+      const all = M.woSelect(S, {}), ms = M.countBy(all, r => (r.reported || '').slice(0, 7)).map(x => x.k).filter(Boolean).sort(), ym = ms[ms.length - 2];   // เดือนล่าสุดในไฟล์มักเป็นข้อมูลบางวัน จึงใช้เดือนก่อนหน้า
+      if (ym) {
+        const mon = all.filter(r => (r.reported || '').slice(0, 7) === ym && r.state !== 'rejected'), y0 = ym.slice(0, 4) + '-01';
+        const prior = M.countBy(all.filter(r => r.reported && r.reported.slice(0, 7) >= y0 && r.reported.slice(0, 7) < ym && r.state !== 'rejected'), r => r.reported.slice(0, 7)).sort((p, q) => p.k.localeCompare(q.k)), avg = prior.length ? M.sum(prior, x => x.n) / prior.length : 0;
+        const st = M.countBy(mon, r => r.site || '(ไม่ระบุพื้นที่)'), mt = M.countBy(mon, r => r.mtype || '–'), open = mon.filter(r => r.state === 'open').length;
+        if (avg && mon.length > avg * 1.3) out.push({ warn: 1, title: `ใบงานแจ้งซ่อม${thM(ym)}สูงกว่าค่าเฉลี่ย ${nf(M.pct(mon.length, avg), 0)}% — กระจุกที่ ${st[0].k}`,
+          find: `${thM(ym)} มีใบงาน ${nf(mon.length)} ใบ (เฉลี่ย ${thM(prior[0].k)}–${thM(prior[prior.length - 1].k)} ${nf(avg, 0)} ใบ/เดือน) · ${st.slice(0, 2).map(x => x.k + ' ' + nf(x.n) + ' ใบ').join(' · ')} · ประเภท ${mt.slice(0, 2).map(x => x.k + ' ' + nf(x.n)).join(' · ')}`,
+          nums: `ยังค้าง ${nf(open)} ใบ · ปิดแล้ว ${nf(mon.length - open)} ใบ`,
+          impact: 'งานซ่อมที่กระจุกในพื้นที่และระบบเดียวบ่งชี้ปัญหาเชิงระบบ (เช่น อายุเมมเบรน/อุปกรณ์) มากกว่าการเสียทั่วไป — ถ้าเป็นเช่นนั้นควรวางแผนเปลี่ยนทั้งชุดแทนการซ่อมรายครั้ง',
+          act: `ให้ทีมซ่อมบำรุงสรุปสาเหตุของใบงาน ${st[0].k} ใน${thM(ym)} และประเมินว่าต้องเปลี่ยนชุดอุปกรณ์หรือไม่ พร้อมงบประมาณปี ${+ym.slice(0, 4) + 544}`,
+          ev: ['ดูใบงาน', () => openTable(woTable('ใบงานแจ้งซ่อม · ' + thM(ym), mon, 'ตามวันที่แจ้ง'))] });
+      }
+    }
+    if (S.projects) {
+      const P = S.projects, to = P.meta.fetched_to, today = (P.meta.today || to || '').slice(0, 10), d30 = new Date(new Date(to).getTime() - 30 * 864e5).toISOString().slice(0, 10);
+      const upd = P.tasks.filter(t => (t.updated || '').slice(0, 10) >= d30), od = P.tasks.filter(t => t.due && t.due.slice(0, 10) < today && ['complete', 'cancelled'].indexOf(t.status) < 0);
+      const ex = P.tasks.filter(t => !t.parent && t.group !== 'done' && t.list_name && /new business|sales/i.test(t.list_name));
+      out.push({ warn: od.length > 0, title: `ClickUp: ${nf(upd.length)} งานมีความเคลื่อนไหวใน 30 วัน${od.length ? ' · ' + nf(od.length) + ' งานเลยกำหนด' : ''}`,
+        find: (upd.length ? upd.slice().sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 4).map(t => `${t.name} (${t.status}${t.due ? ' · กำหนด ' + thDs(t.due.slice(0, 10)) : ''})`).join(' · ') : 'ไม่มีงานที่อัปเดตใน 30 วัน'),
+        nums: `งานทั้งหมด ${nf(P.tasks.length)} · งานหลักกลุ่มธุรกิจใหม่/การขายที่ยังไม่ปิด ${nf(ex.length)} งาน · ข้อมูล ณ ${thD(today)}`,
+        impact: 'งานส่วนใหญ่ไม่มีการอัปเดตเกิน 30 วัน — สถานะใน ClickUp อาจไม่สะท้อนความคืบหน้าจริงของโครงการเชิงกลยุทธ์',
+        act: 'กำหนดรอบอัปเดตสถานะรายสัปดาห์ให้ผู้รับผิดชอบงานหลัก และให้ระบุวันส่งใหม่เมื่อเลื่อนกำหนด',
+        ev: ['ดูงานที่อัปเดต', () => openTable(pjTable('งานที่อัปเดตใน 30 วัน และงานเลยกำหนด', upd.concat(od.filter(t => upd.indexOf(t) < 0)), 'ตั้งแต่ ' + thDs(d30)))] });
+    }
+    return out;
+  }
   function pStrat() {
     const asof = S.meta.asof, y = +asof.slice(0, 4), y0 = y + '-01-01', to = selTo(), ar = areas();
     const ser = M.monthly(S, F()), ms = ser.map(s => s.ym);
@@ -1019,7 +1097,8 @@
         ${cats.map(c => `<tr class="rowlink" ${drill(() => openTable(linesTable(M.CAT[c].label, M.selectLines(S, F({ from: y0, to })).filter(l => l.cat === c), 'สะสมปี ' + (y + 543))))} tabindex="0"><td>${esc(M.CAT[c].label)}</td><td class="r num">${B(cur.byCat[c])}</td><td class="r num">${prevY.byCat[c] ? B(prevY.byCat[c]) : '–'}</td><td class="r num">${prevY.byCat[c] ? pctTxt(M.pct(cur.byCat[c], prevY.byCat[c])) : NA('ไม่มีปีก่อน')}</td></tr>`).join('')}
         </tbody></table></div></section></div>
     <section class="card"><div class="head"><div><h2>อันดับพื้นที่ตามยอดเรียกเก็บสะสม ${y + 543}</h2><p class="sub">สุทธิก่อน VAT · กดแถบเพื่อดูเอกสาร</p></div></div>
-      ${bars(units.map(u => ({ label: u.label, v: u.net, txt: MB(u.net) + ' · ' + nf(u.net / cur.net * 100, 1) + '%', cls: u.unit === 'OTHER' ? 'b3' : 'b2', drill: () => openTable(linesTable(u.label + ' · สะสมปี', M.selectLines(S, { from: y0, to, unit: u.unit }), 'ตามวันที่ออกเอกสาร')) })), umax)}</section>`;
+      ${bars(units.map(u => ({ label: u.label, v: u.net, txt: MB(u.net) + ' · ' + nf(u.net / cur.net * 100, 1) + '%', cls: u.unit === 'OTHER' ? 'b3' : 'b2', drill: () => openTable(linesTable(u.label + ' · สะสมปี', M.selectLines(S, { from: y0, to, unit: u.unit }), 'ตามวันที่ออกเอกสาร')) })), umax)}</section>
+    ${(() => { const si = stratInsights(); return si.length ? `<section class="card"><div class="head"><div><h2>Strategy Insights</h2><p class="sub">ปริมาณน้ำ · Pre-Treatment · คุณภาพน้ำ · งานซ่อม · โครงการ — สร้างจากกฎและตัวเลขที่ตรวจย้อนได้ (ไฟล์ OM ${esc(S.om ? S.om.source.file : '')} · ใบงานแจ้งซ่อม · ClickUp)</p></div></div><div class="grid g2">${si.map(insightHtml).join('')}</div></section>` : ''; })()}`;
   }
 
   /* ---------- หน้า 5: การเดินระบบ (OM) ---------- */

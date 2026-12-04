@@ -257,12 +257,11 @@ def build():
     # หลักฐานเรื่องเวลา/ทรัพยากร — เก็บข้อเท็จจริง ไม่คำนวณ Utilization
     sam_ids = set(by_id)
     te = tentries or {}
-    te_rows = te.get('entries') or []
+    te_rows = [e for e in (te.get('entries') or []) if ((e.get('task') or {}).get('id')) in sam_ids]   # เก็บเฉพาะงานใน SAM Space — ไม่นำงานของ Space อื่น (เช่น โครงการ IT) เข้าแดชบอร์ด
     time_ev = {
         'tasks_with_estimate': sum(1 for r in out if r['time_estimate']),
         'tasks_with_time_spent': sum(1 for r in out if r['time_spent']),
         'time_entries_in_space': sum(1 for e in te_rows if ((e.get('task') or {}).get('id')) in sam_ids),
-        'time_entries_workspace': len(te_rows),
         'window': {'from': (te.get('_window') or {}).get('from') or next((c['params'].get('start_date') for c in calls if c['tool'] == 'get_time_entries'), None),
                    'to': next((c['params'].get('end_date') for c in calls if c['tool'] == 'get_time_entries'), None)},
     }
