@@ -257,7 +257,7 @@ def build():
     check('ยอด PO รายบรรทัดรวมเท่ากับยอดรายเอกสาร (ไม่รวมยกเลิก)', sum(l['amt'] for l in po_lines) == sum(x['amt'] for x in pos if not is_cancel(x['status'])), 'ตรวจด้วยหน่วยสตางค์')
 
     # ---------- Management P&L จาก Ledger ----------
-    led_rows, c = get('get_ledger')
+    led_rows, c = get('get_ledger', lambda p: not p.get('group_by'))     # ยอดรายบัญชีแบบ group_by ใช้ใน build_finance.py
     pl = None
     if led_rows:
         plcfg = json.load(open(os.path.join(ROOT, 'config', 'pl_mapping.json'), encoding='utf-8'))
@@ -404,6 +404,13 @@ def build():
                      'period_from': '2026-01-01', 'period_to': asof, 'source': 'TRCLOUD MCP (บริษัท SAM) — อ่านอย่างเดียว ผ่าน session ของผู้ช่วย', 'built_at': datetime.datetime.now(BKK).isoformat(timespec='seconds'),
                      'datasets': datasets, 'checks': checks, 'limits': limits, 'settings': json.load(open(os.path.join(ROOT, 'config', 'settings.json'), encoding='utf-8')), 'money_unit': 'satang'},
             'areas': areas, 'bl_lines': lines, 'bl_docs': docs, 'iv': ivs, 'recv': recv, 'pay': pay, 'po': pos, 'po_lines': po_lines, 'pl': pl, 'cost_groups': COST_GROUPS, 'coa': {k: v for k, v in coa.items() if any(l['acc'] == k for l in po_lines)}, 'om': om, 'maint': maint, 'contracts': contracts, 'projects': projects}
+    # งบการเงินเพื่อผู้บริหาร (Financial Summary / Management P&L / YTD) จากยอดรายบัญชีรายเดือน — ดู scripts/build_finance.py
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import build_finance
+    fin = build_finance.build()
+    if fin:
+        snap['fin'] = fin
+        snap['meta']['checks'] += [{'name': 'งบการเงิน (Ledger): ' + ('ผ่าน' if c['level'] == 'pass' else 'หมายเหตุ'), 'ok': c['level'] != 'fail', 'detail': c['msg'], 'critical': False} for c in fin['checks']]
     json.dump(snap, open(os.path.join(DATA, 'snapshot.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     return snap
 

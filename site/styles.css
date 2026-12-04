@@ -228,3 +228,37 @@ tr.pj-det td { background: var(--hover); }
 .pj-grp > summary { cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); }
 .pj-grp > summary b { font-weight: 600; color: var(--navy); }
 @media print { .pj-grp > summary { list-style: none; } .pj-grp[open] .pj-ul { display: block; } }
+
+/* ---- การเงิน: Financial Summary / Management P&L / YTD งวดบัญชี (แบบเดียวกับ PSG) ---- */
+.grid.g5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1280px) { .grid.g5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .grid.g5 { grid-template-columns: 1fr; } }
+tr.sum td { font-weight: 600; background: var(--insbg); }
+td.neg { color: var(--warn); }
+.fs-hero > .head { margin-bottom: 12px; }
+.fs-t h3, .fs-g h3 { font-size: 15px; margin: 0 0 8px; color: var(--navy); }
+.fs-t table { min-width: 0; font-size: 12.5px; }
+.fs-t td, .fs-t th { padding: 5px 5px; white-space: nowrap; }
+.fs-t th { font-size: 11.5px; }
+.fs-b td { font-weight: 600; }
+.fs-sub td { color: var(--muted); font-size: 12.5px; }
+.fs-up, .fs-t td.fs-up, .fs-t .fs-sub td.fs-up { color: var(--ok); }
+.fs-dn, .fs-t td.fs-dn, .fs-t .fs-sub td.fs-dn { color: var(--bad); }
+.fs-warn, .fs-t td.fs-warn { color: var(--warn); font-weight: 600; }
+.fs-g { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+@media (max-width: 1100px) { .fs-g { grid-template-columns: 1fr; } }
+.fs-ex { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.fs-ex:last-child { border-bottom: 0; }
+.fs-pill { flex: none; min-width: 64px; text-align: center; padding: 5px 10px; border-radius: 8px; font-weight: 600; background: var(--pale); color: var(--ink); }
+.fs-pill.ok { background: var(--pale); color: var(--ok); }
+.fs-pill.bad { background: var(--badbg); color: var(--bad); }
+.fs-pill.warn { background: var(--warnbg); color: var(--warn); }
+.fs-hero .kpi { cursor: default; }
+.fs-hero select, #f-fper { min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--input); color: var(--ink); }
+.ytd-t th:first-child, .ytd-t td:first-child { position: sticky; left: 0; background: var(--card); z-index: 1; min-width: 220px; }
+.ytd-t tr.sum td:first-child { background: var(--insbg); }
+.ytd-t .ytd-sub td:first-child { padding-left: 26px; color: var(--muted); }
+.ytd-t .ytd-sub td, .ytd-t .ytd-pct td { color: var(--muted); font-size: 13px; }
+.ytd-t td, .ytd-t th { white-space: nowrap; }
+.ytd-acc th:first-child, .ytd-acc td:first-child { min-width: 90px; }
+@media print { .fs-g { grid-template-columns: 1fr; } .grid.g5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } }

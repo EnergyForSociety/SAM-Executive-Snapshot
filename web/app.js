@@ -10,7 +10,7 @@
   const PAGES = [['exec', 'Executive'], ['sales', 'การขาย'], ['fin', 'การเงิน'], ['proj', 'โครงการ'], ['strat', 'กลยุทธ์'], ['ops', 'ปฏิบัติการ'], ['data', 'สถานะข้อมูล']];
   const SUBS = {
     sales: [['billing', 'ยอดเรียกเก็บและพื้นที่'], ['crm', 'ลูกค้าใหม่และโอกาสขาย']],
-    fin: [['pl', 'งบบริหาร (P&L) และต้นทุน'], ['recv', 'ลูกหนี้และการรับชำระ'], ['pay', 'เจ้าหนี้และภาระจัดซื้อ']],
+    fin: [['sum', 'Financial Summary'], ['pl', 'Management P&L'], ['ytd', 'YTD งวดบัญชี'], ['cmp', 'เทียบรายงานบัญชี'], ['recv', 'ลูกหนี้และการรับชำระ'], ['pay', 'เจ้าหนี้และภาระจัดซื้อ']],
     ops: [['prod', 'การผลิตและสารเคมี'], ['maint', 'Maintenance Snapshot']],
     /* หน้าโครงการ: ภาพรวม + หนึ่งมุมมองต่อหนึ่งแผนงานตามแผนธุรกิจ — รายการจริงสร้างใน start() จาก List ใน ClickUp */
     proj: [['all', 'ภาพรวมตามแผนธุรกิจ']]
@@ -328,7 +328,7 @@
   /* แถบ "KPI ที่ยังแสดงไม่ได้" — บอกเหตุผลจริงแทนการแสดงการ์ดศูนย์ */
   function execGaps() {
     const p = PL(), g = [];
-    g.push({ t: 'กำไร', why: p ? p.profit_blocked_reason : 'ยังไม่มีข้อมูลสมุดบัญชีใน snapshot', go: p ? goSub('fin', 'pl') : goPage('data'), lab: 'ดูงบบริหาร' });
+    if (!FIN()) g.push({ t: 'กำไร', why: p ? p.profit_blocked_reason : 'ยังไม่มีข้อมูลสมุดบัญชีใน snapshot', go: p ? goSub('fin', 'pl') : goPage('data'), lab: 'ดูงบบริหาร' });
     g.push({ t: 'เงินสดและกระแสเงินสด', why: 'API งบกระแสเงินสด/งบดุลต้องใช้แพ็กเกจ Datawarehouse — ยอดในทะเบียนธนาคารไม่ใช่เงินสดที่ตรวจยืนยันได้ จึงไม่นำมาแสดง · รอ statement ธนาคารจากฝ่ายการเงิน', go: goPage('data'), lab: 'ดูข้อจำกัด' });
     g.push({ t: 'ลูกค้าใหม่และโอกาสขาย (Pipeline)', why: 'ไม่มีข้อมูล lead/quotation ของ SAM ใน TRCLOUD — ยังไม่มีแหล่งข้อมูล CRM/BD', go: goSub('sales', 'crm'), lab: 'ดูหน้า CRM/BD' });
     g.push({ t: 'ต้นทุนต่อหน่วยน้ำ (บาท/ลบ.ม.)', why: 'มีเฉพาะต้นทุนสารเคมีตามมูลค่า PO ÷ ปริมาณน้ำตามไฟล์ OM — ยังไม่มีการเบิกใช้จริงและต้นทุนรวมรายพื้นที่ จึงยังไม่ใช่ต้นทุนต่อหน่วยที่สมบูรณ์', go: goSub('ops', 'prod'), lab: 'ดูการผลิตและสารเคมี' });
@@ -491,6 +491,188 @@
     <section class="card"><div class="head"><div><h2>เอกสารที่มีรายการปรับวิธีลูกหนี้สัญญาเช่า</h2><p class="sub">${nf(p.lease_adjust.docs.length)} เอกสาร · มูลค่าสัมบูรณ์รวม ${MB(p.lease_adjust.abs)} — ขาคู่ของรายการเหล่านี้อยู่ในงบดุล ซึ่ง API ที่ใช้ได้อ่านไม่ได้</p></div></div>
       <p class="note">${esc(p.lease_adjust.docs.join(' · ')) || 'ไม่พบ'}</p></section>
     <section class="card"><div class="head"><div><h2>บัญชีทั้งหมดในงบ</h2><p class="sub">${nf(p.accounts.length)} บัญชี · ค้นหา กรอง เรียง และส่งออก CSV ได้</p></div></div>${tableSlot(Object.assign(plAccTable('', () => true), { size: 12 }))}</section>`;
+  }
+
+  /* ---------- การเงิน: Financial Summary / Management P&L / YTD งวดบัญชี (แบบเดียวกับ PSG Executive Dashboard) ----------
+     แหล่งเดียว: S.fin จาก scripts/build_finance.py — ยอดรายบัญชีรายเดือนจาก Ledger ของ TRCLOUD (สตางค์)
+     งวดที่แสดง = ม.ค. ถึงเดือนล่าสุดที่มีค่าเสื่อมราคา · ยังไม่มีปีก่อนใน TRCLOUD จึงเทียบรายเดือน (MoM) และรายไตรมาส (QoQ) แทน YoY */
+  const FIN = () => S.fin || null;
+  const thML = ym => ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'][+ym.slice(5, 7) - 1] + ' ' + (+ym.slice(0, 4) + 543);
+  const qOf = ym => Math.ceil(+ym.slice(5, 7) / 3), qLab = (y, q) => 'Q' + q + '/' + String(+y + 543).slice(2);
+  const bt = s => s === null ? '–' : s < 0 ? '(' + nf(-s / 100, 0) + ')' : nf(s / 100, 0);              // สตางค์ → บาท (ติดลบในวงเล็บ)
+  const mbt = s => s === null ? '–' : s < 0 ? '(' + nf(-s / 1e8, 2) + ')' : nf(s / 1e8, 2);            // สตางค์ → ล้านบาท
+  const FL = (k, m) => { const f = FIN(); return f && f.lines[k] && f.lines[k][m] !== undefined ? f.lines[k][m] : null; };
+  const FS = (k, ms) => ms.length ? ms.reduce((a, m) => a + (FL(k, m) || 0), 0) : null;
+  const chg = (a, b, cost) => a === null || b === null || b === 0 || (cost && (b < 0 || a < 0)) ? null : (a - b) / Math.abs(b) * 100;
+  const finTags = () => `<span class="tag fact">TRCLOUD</span><span class="tag wait">ผลเบื้องต้น/ยังไม่ปิดบัญชี</span>`;
+  const finNone = () => `<div class="empty" style="border-style:solid">snapshot นี้ยังไม่มีงบการเงินจาก Ledger — รัน <code>python3 scripts/build_finance.py</code> หลังดึงยอดรายบัญชีรายเดือน (get_ledger group_by=acc_code)</div>`;
+  const ROWS_FS = [['income', 'Income'], ['cos', 'COGS', 1], ['gm', 'Gross Margin'], ['gmp', '% GM'], ['sga', 'SG&A', 1], ['ebitda', 'EBITDA'], ['ebit', 'EBIT'], ['ebt', 'EBT'], ['np', 'Net Income']];
+  /* กราฟแท่งกลุ่ม (รองรับค่าติดลบ) — ค่าเป็นสตางค์ แกนเป็นล้านบาท */
+  function finBars(labels, sets) {
+    const W = 760, H = 280, L = 46, R = 10, T = 18, Bm = 34, iw = W - L - R, ih = H - T - Bm;
+    const all = sets.flatMap(s => s.v.filter(x => x !== null)), mx = Math.max(0, ...all) / 1e8, mn = Math.min(0, ...all) / 1e8;
+    const step = niceStep(Math.max(mx - mn, 0.1) / 4), top = Math.ceil(mx / step) * step || step, bot = Math.floor(mn / step) * step;
+    const y = v => T + (top - v) / (top - bot) * ih, gw = iw / labels.length, bw = Math.min(26, (gw - 10) / sets.length);
+    let g = '';
+    for (let v = bot; v <= top + 1e-9; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" style="stroke:${Math.abs(v) < 1e-9 ? 'var(--muted)' : 'var(--grid)'}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" style="fill:var(--muted)">${nf(v, step < 1 ? 1 : 0)}</text>`;
+    labels.forEach((lab, i) => {
+      const x0 = L + i * gw + (gw - bw * sets.length) / 2;
+      sets.forEach((s, j) => { const v = s.v[i]; if (v === null) return; const a = y(Math.max(0, v / 1e8)), b = y(Math.min(0, v / 1e8));
+        g += `<rect class="gy" x="${x0 + j * bw}" y="${a}" width="${bw - 3}" height="${Math.max(1, b - a)}" rx="2" style="fill:${s.c}"><title>${esc(lab)} · ${esc(s.name)} ${mbt(v)} ล้านบาท</title></rect>`; });
+      g += `<text x="${L + i * gw + gw / 2}" y="${H - 12}" text-anchor="middle" font-size="12" style="fill:var(--muted)">${esc(lab)}</text>`;
+    });
+    return `<div class="legend" style="margin-bottom:6px">${sets.map(s => `<span><i style="background:${s.c}"></i>${esc(s.name)}</span>`).join('')}<span>ล้านบาท</span></div><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(sets.map(s => s.name).join(', '))}">${g}</svg>`;
+  }
+  function finSummary() {
+    const f = FIN(); if (!f) return finNone();
+    const MS = f.months, m = MS.indexOf(st.fsm) >= 0 ? st.fsm : MS[MS.length - 1], i = MS.indexOf(m), pm = MS[i - 1] || null, Y = m.slice(0, 4);
+    const q = qOf(m), qm = MS.filter(x => qOf(x) === q && x <= m), k = qm.length;      // QTD ถึงเดือนที่เลือก เทียบเดือนจำนวนเท่ากันของไตรมาสก่อน
+    const pq = q > 1 ? MS.filter(x => qOf(x) === q - 1).slice(0, k) : [], ytdM = MS.filter(x => x <= m);
+    const val = (key, ms) => key === 'gmp' ? null : FS(key, ms);
+    const gmp = ms => { const inc = FS('income', ms); return inc ? FS('gm', ms) / inc * 100 : null; };
+    const pctCell = (d, cost) => d === null ? '<td class="r num">–</td>' : `<td class="r num ${d > 0 && cost ? 'fs-warn' : d >= 0 ? 'fs-up' : 'fs-dn'}">${d >= 0 ? '▲ +' : '▼ '}${nf(d, 1)}%</td>`;
+    const table = (title, la, lb, A, B2, tag) => `<section class="card fs-t"><h3>${title}</h3><div class="tbl-wrap"><table><thead><tr><th>ล้านบาท</th><th class="r">${la}</th><th class="r">${lb}</th><th class="r">ผลต่าง</th><th class="r">${tag}</th></tr></thead><tbody>${ROWS_FS.map(([key, l, cost]) => {
+      if (key === 'gmp') { const a = gmp(A), b = B2.length ? gmp(B2) : null; return `<tr class="fs-sub"><td>${l}</td><td class="r num">${a === null ? '–' : nf(a, 2) + '%'}</td><td class="r num">${b === null ? '–' : nf(b, 2) + '%'}</td><td class="r num">${a === null || b === null ? '–' : (a - b >= 0 ? '+' : '') + nf(a - b, 2) + 'pp'}</td>${pctCell(a === null || b === null ? null : a - b, 0).replace('%', 'pp')}</tr>`; }
+      const a = val(key, A), b = B2.length ? val(key, B2) : null; return `<tr${['gm', 'ebitda', 'np'].indexOf(key) >= 0 ? ' class="fs-b"' : ''}><td>${l}</td><td class="r num">${mbt(a)}</td><td class="r num">${mbt(b)}</td><td class="r num">${a === null || b === null ? '–' : mbt(a - b)}</td>${pctCell(chg(a, b, cost), cost)}</tr>`; }).join('')}</tbody></table></div></section>`;
+    const ytdTable = () => { const inc = FS('income', ytdM), n = ytdM.length;
+      return `<section class="card fs-t"><h3>③ YTD ${thM(ytdM[0]).split(' ')[0]}–${thM(m)} (${n} เดือน)</h3><div class="tbl-wrap"><table><thead><tr><th>ล้านบาท</th><th class="r">YTD</th><th class="r">% ของ Income</th><th class="r">เฉลี่ย/เดือน</th><th class="r">YTD ปีก่อน</th></tr></thead><tbody>${ROWS_FS.map(([key, l]) => {
+        if (key === 'gmp') { const a = gmp(ytdM); return `<tr class="fs-sub"><td>${l}</td><td class="r num">${a === null ? '–' : nf(a, 2) + '%'}</td><td class="r num">–</td><td class="r num">–</td><td class="r num">–</td></tr>`; }
+        const a = FS(key, ytdM); return `<tr${['gm', 'ebitda', 'np'].indexOf(key) >= 0 ? ' class="fs-b"' : ''}><td>${l}</td><td class="r num">${mbt(a)}</td><td class="r num">${inc ? nf(a / inc * 100, 1) + '%' : '–'}</td><td class="r num">${mbt(Math.round(a / n))}</td><td class="r num"><span class="na">N/A</span></td></tr>`; }).join('')}</tbody></table></div></section>`; };
+    const card = (key, l, cost) => { const a = FL(key, m), w = pm ? chg(a, FL(key, pm), cost) : null, qa = FS(key, qm), qb = pq.length ? FS(key, pq) : null, qd = chg(qa, qb, cost), y = FS(key, ytdM);
+      const cl = d => d === null ? '' : (d > 0 && cost) ? 'fs-warn' : d >= 0 ? 'fs-up' : 'fs-dn', ft = d => d === null ? 'N/A' : (d >= 0 ? '▲ +' : '▼ ') + nf(d, 1) + '%';
+      return `<div class="card accent ${a < 0 ? 'warn' : ''} kpi"><span class="lab">${l} – ${thM(m)}</span><span class="val num">${mbt(a)} <small>ล้านบาท</small></span><span class="full"><span class="${cl(w)}">${ft(w)} MoM</span> · <span class="${cl(qd)}">${ft(qd)} QoQ</span></span><span class="full num">YTD ${mbt(y)} ล้านบาท</span></div>`; };
+    const gmCard = () => { const a = gmp([m]), b = pm ? gmp([pm]) : null, y = gmp(ytdM), d = a === null || b === null ? null : a - b;
+      return `<div class="card accent kpi"><span class="lab">อัตรากำไรขั้นต้น – ${thM(m)}</span><span class="val num">${a === null ? 'N/A' : nf(a, 1)} <small>%</small></span><span class="full"><span class="${d === null ? '' : d >= 0 ? 'fs-up' : 'fs-dn'}">${d === null ? 'N/A' : (d >= 0 ? '▲ +' : '▼ ') + nf(d, 1) + 'pp'} MoM</span></span><span class="full num">YTD ${y === null ? 'N/A' : nf(y, 1) + '%'}</span></div>`; };
+    const ex = [['income', 'รายได้รวม', 0], ['cos', 'ต้นทุนขายและบริการ', 1], ['sga', 'ค่าใช้จ่ายขายและบริหาร', 1], ['ebitda', 'EBITDA', 0], ['dep', 'ค่าเสื่อมราคา', 1], ['np', 'กำไร(ขาดทุน)สุทธิ', 0]].map(([key, l, cost]) => {
+      const a = FS(key, qm), b = pq.length ? FS(key, pq) : null, d = chg(a, b, cost), good = d === null ? null : d > 0 && cost ? 'warn' : d >= 0, inc = FS('income', ytdM), y = FS(key, ytdM);
+      const txt = `YTD ${mbt(y)} ล้านบาท${key !== 'income' && inc ? ' (' + nf(y / inc * 100, 1) + '% ของรายได้)' : ''} · ${qLab(Y, q)}${k < 3 ? ' (' + k + ' เดือน)' : ''} ${b === null ? mbt(a) : mbt(b) + ' → ' + mbt(a)}`;
+      return `<div class="fs-ex"><div><b>${l}</b><div class="note">${txt}</div></div><span class="fs-pill ${good === null ? '' : good === 'warn' ? 'warn' : good ? 'ok' : 'bad'}">${d === null ? 'N/A' : (d >= 0 ? '+' : '') + nf(d, 1) + '%'}</span></div>`; }).join('');
+    const pick = `<select id="f-fsm" aria-label="เลือกเดือนรายงาน">${MS.slice().reverse().map(x => `<option value="${x}"${x === m ? ' selected' : ''}>${thML(x)}</option>`).join('')}</select>`;
+    const qt = f.q_true.filter(x => x <= m);
+    return `<section class="card fs-hero"><div class="head"><div><h2>Financial Summary — ${thML(m)}</h2><p class="sub">สรุปผลประกอบการและเปรียบเทียบผลการดำเนินงาน · ปี ${+Y + 543} จาก TRCLOUD (Ledger) โดยตรง · ดึงข้อมูล ${thT(f.fetched_at)} · หน่วยล้านบาท</p></div><div class="cols" style="gap:8px;align-items:center">${pick}${finTags()}</div>${mountSlot(() => { const s = $('#f-fsm'); if (s) s.onchange = e => { st.fsm = e.target.value; render(false); }; })}</div>
+      <div class="grid g5">${card('income', 'Income')}${card('ebitda', 'EBITDA')}${card('np', FL('np', m) < 0 ? 'Net Loss' : 'Net Income')}${gmCard()}${card('cos', 'ต้นทุนขายและบริการ', 1)}</div>
+      <div class="grid g3" style="margin-top:12px">
+        ${pm ? table(`① ${thM(m)} เทียบ ${thM(pm)} (MoM)`, thM(m), thM(pm), [m], [pm], '% MoM') : '<section class="card fs-t"><h3>① MoM</h3><p class="note">ไม่มีเดือนก่อนหน้าใน TRCLOUD</p></section>'}
+        ${pq.length ? table(`② ${qLab(Y, q)}${k < 3 ? ' (' + qm.map(x => TH[+x.slice(5) - 1]).join('–') + ')' : ''} เทียบ ${qLab(Y, q - 1)}${k < 3 ? ' (' + pq.map(x => TH[+x.slice(5) - 1]).join('–') + ')' : ''} (QoQ)`, qLab(Y, q), qLab(Y, q - 1), qm, pq, '% QoQ') : `<section class="card fs-t"><h3>② QoQ</h3><p class="note">${qLab(Y, q)} เป็นไตรมาสแรกที่มีใน TRCLOUD — ยังไม่มีไตรมาสก่อนให้เทียบ</p></section>`}
+        ${ytdTable()}
+      </div>
+      <div class="grid fs-g" style="margin-top:12px">
+        <section class="card"><h3>ผลประกอบการรายเดือน (${thM(MS[0]).split(' ')[0]}–${thM(m)})</h3>${mountSlot(el => { el.innerHTML = finBars(ytdM.map(x => TH[+x.slice(5) - 1]), [{ name: 'Income', c: 'var(--bar3)', v: ytdM.map(x => FL('income', x)) }, { name: 'EBITDA', c: 'var(--bar2)', v: ytdM.map(x => FL('ebitda', x)) }, { name: 'Net Income', c: 'var(--bar1)', v: ytdM.map(x => FL('np', x)) }]); })}</section>
+        <section class="card"><h3>Executive Summary – ประเด็นสำคัญ</h3><p class="note" style="margin:0 0 4px">ป้าย % = ${qLab(Y, q)} เทียบ ${q > 1 ? qLab(Y, q - 1) + ' (จำนวนเดือนเท่ากัน)' : 'ไตรมาสก่อน'}</p>${ex}</section>
+      </div>
+      <p class="note fs-legend" style="margin-top:8px"><span class="fs-up">■ เขียว = เพิ่มขึ้น</span> · <span class="fs-dn">■ แดง = ลดลง</span> · <span class="fs-warn">■ ส้ม = ต้นทุน/ค่าใช้จ่ายเพิ่มขึ้น</span> · ต้นทุนเดือนที่ติดลบ (รายการกลับต้นทุนสัญญาเช่า) ไม่คำนวณ % เปลี่ยนแปลง</p>
+      <p class="note" style="margin-top:4px">ยังเทียบ YoY ไม่ได้ เพราะ SAM เริ่มใช้ TRCLOUD ปี ${+Y + 543} (ไม่มีข้อมูลปี ${+Y + 542} ในระบบ) จึงเทียบรายเดือน (MoM) และรายไตรมาส (QoQ) แทน${qt.length ? ` · เดือน ${qt.map(x => TH[+x.slice(5) - 1]).join(', ')} มีรายการปรับรายไตรมาส (ต้นทุนสัญญาเช่าการเงิน 515x และต้นทุนบริการ 511x) ตัวเลขรายเดือนของเดือนดังกล่าวจึงสูง/ต่ำกว่าปกติ — อ่านรายไตรมาสหรือ YTD ประกอบ` : ''}
+        · จัดกลุ่มตามผังบัญชี: Income = รายได้บริการ (410, 421) + รายได้อื่น · COGS = 510–515 รวมค่าซ่อมแซมเครื่องจักร 513 และต้นทุนสัญญาเช่าการเงิน/ค่าเสื่อมงานระบบ 515 · SG&A = 520 + 530 (ไม่รวมค่าเสื่อม 5309) · EBIT = EBITDA − ค่าเสื่อม 5309
+        ${FS('tax', MS) ? '' : ' · ยังไม่มีรายการภาษีเงินได้ในงวด กำไรสุทธิจึงยังไม่หักภาษี'}${f.after.length ? ' · เดือน ' + f.after.map(thM).join(', ') + ' ยังไม่มีค่าเสื่อมราคา (ยังไม่ปิดงวด) จึงยังไม่แสดง' : ''}</p></section>`;
+  }
+  /* Management P&L — ช่วงงวด YTD หรือรายเดือน + ตาราง P&L รายเดือน + ยอดตามบัญชีของช่วงที่เลือก */
+  function finPnl() {
+    const f = FIN(); if (!f) return finNone();
+    const MS = f.months, per = st.fper && MS.indexOf(st.fper) >= 0 ? st.fper : 'ytd', ms = per === 'ytd' ? MS : [per];
+    const perTxt = per === 'ytd' ? `${thM(MS[0]).split(' ')[0]}–${thM(MS[MS.length - 1])} (YTD งวดบัญชี)` : 'งวดบัญชี ' + thML(per);
+    const T = k => FS(k, ms), gmp = T('income') ? T('gm') / T('income') * 100 : null;
+    const k4 = (lab, v, sub, cls) => `<div class="card accent ${cls || ''} kpi"><span class="lab">${lab}</span><span class="val num">${v}</span><span class="full">${sub}</span></div>`;
+    const LN = [['rev_sales', 'รายได้จากการให้บริการ'], ['rev_other', 'รายได้อื่น'], ['income', 'รายได้รวม', 1], ['cos', 'ต้นทุนขายและบริการ'], ['gm', 'กำไรขั้นต้น', 1], ['sell', 'ค่าใช้จ่ายในการขาย'], ['admin', 'ค่าใช้จ่ายในการบริหาร'],
+      ['ebitda', 'EBITDA', 1], ['dep', 'ค่าเสื่อมราคา (5309)'], ['ebit', 'EBIT', 1], ['int', 'ต้นทุนทางการเงิน'], ['ebt', 'กำไรก่อนภาษี', 1], ['tax', 'ภาษีเงินได้'], ['np', 'กำไร(ขาดทุน)สุทธิ', 1]];
+    const tbl = `<div class="tbl-wrap ytd-t"><table style="min-width:${240 + (MS.length + 1) * 100}px"><thead><tr><th>บาท</th>${MS.map(x => `<th class="r">${thM(x)}</th>`).join('')}<th class="r">รวม</th></tr></thead><tbody>
+      ${LN.map(([k, l, s]) => `<tr class="${s ? 'sum' : ''}"><td>${esc(l)}</td>${MS.map(x => `<td class="r num ${s && FL(k, x) < 0 ? 'neg' : ''}">${bt(FL(k, x))}</td>`).join('')}<td class="r num"><b>${bt(FS(k, MS))}</b></td></tr>`).join('')}
+      <tr class="ytd-pct"><td>อัตรากำไรขั้นต้น</td>${MS.map(x => { const i = FL('income', x); return `<td class="r num">${i ? nf(FL('gm', x) / i * 100, 1) + '%' : '–'}</td>`; }).join('')}<td class="r num"><b>${FS('income', MS) ? nf(FS('gm', MS) / FS('income', MS) * 100, 1) + '%' : '–'}</b></td></tr></tbody></table></div>`;
+    const gl = k => (f.groups.find(g => g.key === k) || {}).label || k;
+    const accRows = f.accounts.map(a => ({ acc: a.acc, name: a.name, group: gl(a.group), amt: ms.reduce((t, x) => t + (a.m[x] || 0), 0) })).filter(a => a.amt);
+    const pick = `<label>ช่วงงวดบัญชี<select id="f-fper" aria-label="ช่วงงวดบัญชี"><option value="ytd"${per === 'ytd' ? ' selected' : ''}>สะสมตั้งแต่ต้นปี (YTD)</option>${MS.slice().reverse().map(x => `<option value="${x}"${x === per ? ' selected' : ''}>${thML(x)}</option>`).join('')}</select></label>`;
+    return `<section class="card"><div class="cols" style="align-items:flex-end;justify-content:space-between">${pick}<div class="cols" style="gap:8px">${finTags()}</div></div><p class="note" style="margin-top:8px">ทุกเดือนเป็นผลเบื้องต้นจาก Ledger — ยังไม่มีข้อมูลยืนยันการปิดบัญชี · KPI ตาราง และยอดตามบัญชีใช้ช่วงเดียวกัน · ทั้งบริษัท (Ledger ไม่แยกพื้นที่) · ดึงข้อมูล ${thT(f.fetched_at)}</p>${mountSlot(() => { const s = $('#f-fper'); if (s) s.onchange = e => { st.fper = e.target.value; render(false); }; })}</section>
+    <div class="grid g4">
+      ${k4('รายได้รวม', mbt(T('income')) + ' <small>ล้านบาท</small>', perTxt)}
+      ${k4('อัตรากำไรขั้นต้น', (gmp === null ? 'N/A' : nf(gmp, 1)) + ' <small>%</small>', 'กำไรขั้นต้น = รายได้รวม − ต้นทุนขายและบริการ (510–515)')}
+      ${k4('EBITDA', mbt(T('ebitda')) + ' <small>ล้านบาท</small>', perTxt + ' · ก่อนค่าเสื่อม 5309 ดอกเบี้ย และภาษี')}
+      ${k4('กำไร(ขาดทุน)สุทธิ', mbt(T('np')) + ' <small>ล้านบาท</small>', T('tax') ? 'หลังภาษีเงินได้ — ผลเบื้องต้น' : 'ยังไม่มีรายการภาษีเงินได้ในงวด — ผลเบื้องต้น', T('np') < 0 ? 'warn' : 'navy')}
+    </div>
+    <section class="card"><div class="head"><div><h2>Management P&L จาก Ledger (งวดบัญชี)</h2><p class="sub">รวมค้างรับ/ค้างจ่าย ปรับปรุง และกลับรายการตามธรรมชาติบัญชี · ไม่รวมบัญชีสินทรัพย์/หนี้สิน/ทุน${f.after.length ? ' · รายการเดือน ' + f.after.map(thM).join(', ') + ' (ยังไม่ปิดงวด) ยังไม่แสดง' : ''}</p></div><span class="tag wait">ผลเบื้องต้น/ยังไม่ปิดบัญชี</span></div>${tbl}
+      ${f.q_true.length ? `<p class="note" style="margin-top:8px">เดือน ${f.q_true.map(thM).join(', ')} มีรายการปรับรายไตรมาสในต้นทุนสัญญาเช่าการเงิน (515x) และต้นทุนบริการ (511x) — ต้นทุนรายเดือนของเดือนเหล่านี้จึงต่างจากเดือนอื่นมาก</p>` : ''}</section>
+    <section class="card"><div class="head"><div><h2>ยอดตามบัญชี (${esc(perTxt)})</h2><p class="sub">กดค้นหา/ส่งออกได้ · ยอดสุทธิตามธรรมชาติบัญชี (รายได้ = เครดิต − เดบิต · ต้นทุน/ค่าใช้จ่าย = เดบิต − เครดิต)</p></div></div>
+      ${tableSlot({ cols: [{ k: 'acc', label: 'บัญชี' }, { k: 'name', label: 'ชื่อบัญชี' }, { k: 'group', label: 'กลุ่ม P&L' }, { k: 'amt', label: 'ยอดสุทธิตามธรรมชาติบัญชี', r: 1, money: 1 }], rows: accRows, sort: 'acc', dir: 1, size: 15, file: 'SAM_pnl_accounts', filters: [{ k: 'group', label: 'กลุ่ม' }], total: a => ({ amt: M.sum(a, x => x.amt) }) })}</section>`;
+  }
+  /* YTD งวดบัญชี: คอลัมน์ทุกเดือน ม.ค. → เดือนล่าสุดที่ปิดรอบ + ยอดตามบัญชีรายเดือน */
+  function finYtd() {
+    const f = FIN(); if (!f) return finNone();
+    const MS = f.months, g = (k, m) => FL(k, m) || 0, sub = (k, m) => (f.sub[k] && f.sub[k][m]) || 0;
+    const R = [['รายได้จากการให้บริการ', m => g('rev_sales', m)], ['รายได้อื่น', m => g('rev_other', m)], ['Income (รายได้รวม)', m => g('income', m), 'sum'],
+      ['ต้นทุนขายและบริการ (COGS)', m => g('cos', m)], ['  วัสดุและสารเคมี (510)', m => sub('cos_material', m), 'sub'], ['  ค่าบริการและอะไหล่ (511)', m => sub('cos_service', m), 'sub'], ['  บุคลากรทางตรง (512)', m => sub('cos_labour', m), 'sub'],
+      ['  ซ่อมแซมและบำรุงรักษา (513–514)', m => sub('cos_maint', m), 'sub'], ['  สัญญาเช่าการเงินและค่าเสื่อมงานระบบ (515)', m => sub('cos_lease', m), 'sub'],
+      ['Gross Margin', m => g('gm', m), 'sum'], ['% Gross Margin', null, 'pct'],
+      ['  ค่าใช้จ่ายในการขาย', m => g('sell', m), 'sub'], ['  ค่าใช้จ่ายในการบริหาร', m => g('admin', m), 'sub'], ['SG&A รวม', m => g('sga', m)],
+      ['EBITDA', m => g('ebitda', m), 'sum'], ['ค่าเสื่อมราคา', m => g('dep', m)], ['EBIT', m => g('ebit', m), 'sum'], ['ดอกเบี้ยจ่าย', m => g('int', m)], ['EBT', m => g('ebt', m), 'sum'], ['ภาษีเงินได้', m => g('tax', m)], ['กำไร(ขาดทุน)สุทธิ', m => g('np', m), 'sum']];
+    const cell = (x, t) => `<td class="r num ${t === 'sum' && x < 0 ? 'neg' : ''}">${bt(x)}</td>`;
+    const rows = R.map(([l, fn, t]) => {
+      if (t === 'pct') { const p = m => g('income', m) ? g('gm', m) / g('income', m) * 100 : null, tot = FS('income', MS) ? FS('gm', MS) / FS('income', MS) * 100 : null;
+        return `<tr class="ytd-pct"><td>${l}</td>${MS.map(m => `<td class="r num">${p(m) === null ? '–' : nf(p(m), 1) + '%'}</td>`).join('')}<td class="r num"><b>${tot === null ? '–' : nf(tot, 1) + '%'}</b></td></tr>`; }
+      const v = MS.map(fn), tot = v.reduce((a, b) => a + b, 0);
+      return `<tr class="${t === 'sum' ? 'sum' : t === 'sub' ? 'ytd-sub' : ''}"><td>${esc(l.trim())}</td>${v.map(x => cell(x, t)).join('')}<td class="r num"><b>${bt(tot)}</b></td></tr>`; }).join('');
+    const gl = k => (f.groups.find(x => x.key === k) || {}).label || k;
+    const accRows = f.accounts.map(a => { const r = { acc: a.acc, name: a.name, group: gl(a.group), ytd: MS.reduce((t, m) => t + (a.m[m] || 0), 0) }; MS.forEach(m => { r[m] = a.m[m] || 0; }); return r; }).filter(r => MS.some(m => r[m]));
+    const cols = [{ k: 'acc', label: 'บัญชี' }, { k: 'name', label: 'ชื่อบัญชี' }].concat(MS.map(m => ({ k: m, label: thM(m), r: 1, money: 1 })), [{ k: 'ytd', label: 'YTD', r: 1, money: 1 }, { k: 'group', label: 'กลุ่ม P&L' }]);
+    return `<section class="card"><div class="head"><div><h2>YTD งวดบัญชี ${thM(MS[0]).split(' ')[0]}–${thM(MS[MS.length - 1])} (Management P&L รายเดือน)</h2><p class="sub">หน่วยบาท · จาก TRCLOUD (Ledger) ตามงวดบัญชี · จัดกลุ่มแบบเดียวกับ Financial Summary · ตัวเลขติดลบแสดงในวงเล็บ${f.after.length ? ' · เดือน ' + f.after.map(thM).join(', ') + ' ยังไม่ปิดงวด จึงยังไม่แสดง' : ''}</p></div><span class="tag wait">ผลเบื้องต้น/ยังไม่ปิดบัญชี</span></div>
+      <div class="tbl-wrap ytd-t"><table style="min-width:${300 + MS.length * 105 + 120}px"><thead><tr><th>บาท</th>${MS.map(m => `<th class="r">${thM(m)}</th>`).join('')}<th class="r">YTD</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${f.q_true.length ? `<p class="note" style="margin-top:8px">ต้นทุนบรรทัด 511 และ 515 ของเดือน ${f.q_true.map(thM).join(', ')} มีรายการปรับรายไตรมาส (กลับรายการค้างจ่ายและรับรู้ต้นทุนสัญญาเช่าการเงินตาม TFRS) — ดูยอดรวมไตรมาสหรือ YTD ประกอบ</p>` : ''}</section>
+    <section class="card"><div class="head"><div><h2>ยอดตามบัญชีรายเดือน (${thM(MS[0]).split(' ')[0]}–${thM(MS[MS.length - 1])})</h2><p class="sub">ทุกบัญชีที่มีรายการ × ทุกเดือน · ยอดสุทธิตามธรรมชาติบัญชี · ค้นหา กรองกลุ่ม เรียง และส่งออก CSV ได้</p></div></div>
+      <div class="ytd-t ytd-acc">${tableSlot({ cols, rows: accRows, sort: 'acc', dir: 1, size: 25, minw: 420 + MS.length * 110 + 340, file: 'SAM_pnl_accounts_monthly_' + f.year, filters: [{ k: 'group', label: 'กลุ่ม' }], total: a => { const t = { ytd: M.sum(a, x => x.ytd) }; MS.forEach(m => { t[m] = M.sum(a, x => x[m]); }); return t; } })}</div></section>`;
+  }
+
+  /* ---------- การเงิน › เทียบรายงานบัญชี: ตัวเลขจาก TRCLOUD (ระบบ) เทียบกับรายงานที่ฝ่ายบัญชีนำเสนอ ----------
+     สะพานกระทบยอด: EBT จาก TRCLOUD + รายการปรับนอกระบบ (ชีท Adj for Management) = EBT ในรายงานบัญชี — ส่วนต่างที่อธิบายไม่ได้ต้องเป็น 0 */
+  function finCompare() {
+    const f = FIN(), g = f && f.mgmt; if (!f) return finNone();
+    if (!g) return `<div class="empty" style="border-style:solid">ยังไม่ได้นำเข้ารายงานของฝ่ายบัญชี — รัน <code>python3 scripts/import_mgmt_report.py "&lt;ไฟล์ SAM_xx.xx.xlsx&gt;"</code> แล้ว <code>python3 scripts/build_finance.py</code></div>`;
+    const MS = g.months, per = st.cper && MS.indexOf(st.cper) >= 0 ? st.cper : 'ytd', ms = per === 'ytd' ? MS : [per];
+    const perTxt = per === 'ytd' ? `YTD ${thM(MS[0]).split(' ')[0]}–${thM(MS[MS.length - 1])}` : thML(per);
+    const fv = (k, list, src) => { const s = src || g.lines; return list.reduce((t, m) => t + ((s[k] || {})[m] || 0), 0); };
+    const pyMs = ms.map(m => String(+m.slice(0, 4) - 1) + m.slice(4));
+    const R = [['Income (รายได้รวม)', 'income', ['income']], ['COGS (ต้นทุนขาย)', 'cos', ['cogs']], ['SG&A (ค่าใช้จ่ายขายและบริหาร)', 'sga', ['sga']], ['EBITDA', 'ebitda', ['ebitda'], 1],
+      ['ค่าเสื่อมราคา + Provision', 'dep', ['dep', 'provision', 'amort']], ['ดอกเบี้ยจ่าย', 'int', ['int']], ['EBT (กำไรก่อนภาษี)', 'ebt', ['ebt'], 1], ['ภาษีเงินได้', 'tax', ['tax']], ['Net Income (กำไรสุทธิ)', 'np', ['np'], 1]];
+    const lineRows = R.map(([l, tk, fk, b]) => { const t = FS(tk, ms), a = fk.reduce((s, k) => s + fv(k, ms), 0), p = fk.reduce((s, k) => s + fv(k, pyMs, g.prior), 0), d = a - t;
+      return `<tr class="${b ? 'sum' : ''}"><td>${l}</td><td class="r num">${mbt(t)}</td><td class="r num">${mbt(a)}</td><td class="r num ${d ? (d < 0 ? 'fs-dn' : 'fs-up') : ''}">${d ? mbt(d) : '–'}</td><td class="r num note">${Object.keys(g.prior || {}).length ? mbt(p) : '–'}</td></tr>`; }).join('');
+    const tE = FS('ebt', ms), adj = ms.reduce((s, m) => s + g.bridge[m].adj, 0), aE = fv('ebt', ms), tax = fv('tax', ms), aN = fv('np', ms), resid = ms.reduce((s, m) => s + g.bridge[m].resid, 0);
+    const step = (lab, v, sub, cls) => `<div class="card accent ${cls || ''} kpi"><span class="lab">${lab}</span><span class="val num">${mbt(v)} <small>ล้านบาท</small></span><span class="full">${sub}</span></div>`;
+    const K = Object.keys(g.kinds).sort((a, b) => Math.abs(ms.reduce((s, m) => s + (g.kinds[b].profit[m] || 0), 0)) - Math.abs(ms.reduce((s, m) => s + (g.kinds[a].profit[m] || 0), 0)));
+    const kindRows = K.map(k => { const x = g.kinds[k], pr = ms.reduce((s, m) => s + (x.profit[m] || 0), 0), inc = ms.reduce((s, m) => s + (x.income[m] || 0), 0);
+      return `<tr class="rowlink" tabindex="0" ${drill(() => openTable(cmpAccTable(k)))}><td>${esc(x.label)}<br><span class="note">${nf(x.blocks)} ชุดรายการ · ดูรายบัญชี →</span></td><td class="r num">${inc ? bt(inc) : '–'}</td><td class="r num ${pr < 0 ? 'fs-dn' : pr > 0 ? 'fs-up' : ''}"><b>${pr ? bt(pr) : '0'}</b></td></tr>`; }).join('');
+    const cmpAccTable = k => ({ title: 'รายการปรับนอกระบบ · ' + (k ? g.kinds[k].label : 'ทั้งหมด'), sub: 'จากชีท Adj for Management ในไฟล์ ' + esc(g.source.file) + ' · ผลต่อกำไร = −เดบิต (บาท) · เฉพาะบัญชีรายได้/ค่าใช้จ่าย (4–6)',
+      rows: g.adj_accounts.filter(a => !k || a.kind === k).map(a => { const r = { acc: a.acc, name: a.name, kind: ({ tfrs: 'สัญญาเช่า TFRS', accrual: 'ค้างรับ/ค้างจ่าย', pretreat: 'Pre-Treatment', reclass: 'ย้ายหมวด' })[a.kind] || a.kind, tot: MS.reduce((s, m) => s + (a.m[m] || 0), 0) }; MS.forEach(m => { r[m] = a.m[m] || 0; }); return r; }),
+      cols: [{ k: 'acc', label: 'บัญชี' }, { k: 'name', label: 'ชื่อบัญชี' }, { k: 'kind', label: 'ประเภท' }].concat(MS.map(m => ({ k: m, label: TH[+m.slice(5) - 1], r: 1, money: 1 })), [{ k: 'tot', label: 'รวม', r: 1, money: 1 }]),
+      sort: 'tot', dir: 1, minw: 560 + MS.length * 110, file: 'SAM_mgmt_adjustments', filters: [{ k: 'kind', label: 'ประเภท' }],
+      total: a => { const t = { tot: M.sum(a, x => x.tot) }; MS.forEach(m => { t[m] = M.sum(a, x => x[m]); }); return t; } });
+    const pick = `<label>ช่วงงวด<select id="f-cper" aria-label="ช่วงงวด"><option value="ytd"${per === 'ytd' ? ' selected' : ''}>สะสมตั้งแต่ต้นปี (YTD)</option>${MS.slice().reverse().map(x => `<option value="${x}"${x === per ? ' selected' : ''}>${thML(x)}</option>`).join('')}</select></label>`;
+    const ok = Math.abs(resid) <= 100 * ms.length;
+    return `<section class="card fs-hero"><div class="head"><div><h2>ตัวเลขจากระบบ (TRCLOUD) เทียบรายงานฝ่ายบัญชี — ${esc(perTxt)}</h2>
+        <p class="sub">ฝั่งระบบ = Ledger ของ TRCLOUD ตามที่บันทึก (ดึง ${thT(f.fetched_at)}) · ฝั่งบัญชี = ไฟล์ ${esc(g.source.file)} (นำเข้า ${thT(g.source.imported_at)}) · หน่วยล้านบาท</p></div>
+        <div class="cols" style="gap:8px;align-items:flex-end">${pick}<span class="tag ${ok ? 'fact' : 'sev'}">${ok ? 'กระทบยอดครบ' : 'มีส่วนต่างที่อธิบายไม่ได้'}</span></div>${mountSlot(() => { const s = $('#f-cper'); if (s) s.onchange = e => { st.cper = e.target.value; render(false); }; })}</div>
+      <div class="grid g5">
+        ${step('① กำไรก่อนภาษี ตาม TRCLOUD', tE, 'ตัวเลขในระบบตามที่บันทึกบัญชี', 'navy')}
+        ${step('② รายการปรับนอกระบบ', adj, `จากชีท Adj for Management · ${nf(K.reduce((s, k) => s + g.kinds[k].blocks, 0))} ชุดรายการ`, 'warn')}
+        ${step('③ กำไรก่อนภาษี ตามรายงานบัญชี', aE, `① + ② = ${mbt(tE + adj)} · อธิบายไม่ได้ ${nf(Math.abs(resid) / 100, 2)} บาท`)}
+        ${step('④ ภาษีเงินได้ (ประมาณการของบัญชี)', -tax, 'ไม่มีใน TRCLOUD (บัญชี 600 ยังไม่มีรายการ)', 'warn')}
+        ${step('⑤ กำไรสุทธิ ตามรายงานบัญชี', aN, `เทียบกำไรสุทธิตาม TRCLOUD ${mbt(FS('np', ms))} ล้านบาท`, 'sky')}
+      </div>
+      <div class="insight ${ok ? '' : 'warn'}" style="margin-top:12px"><h3>${ok ? 'ส่วนต่างทั้งหมดอธิบายได้ด้วยรายการปรับที่ฝ่ายบัญชีบันทึกนอกระบบ' : 'มีส่วนต่างที่ยังอธิบายไม่ได้'}</h3>
+        <p class="note" style="margin:0">ฐานที่ฝ่ายบัญชีใช้ (ชีท data = งบทดลองจาก TRCLOUD) ตรงกับ Ledger ที่ Dashboard ดึง${g.tb_diff.length ? ` <b>ยกเว้น ${nf(g.tb_diff.length)} จุด</b>` : 'ทุกบัญชีทุกเดือน'} · ส่วนต่างของกำไรก่อนภาษีมาจากรายการปรับในตารางด้านล่างเท่านั้น · ภาษีเงินได้ในรายงานบัญชีเป็นตัวเลขประมาณการ</p></div>
+    </section>
+    <div class="grid g2">
+      <section class="card"><div class="head"><div><h2>เทียบรายบรรทัด (${esc(perTxt)})</h2><p class="sub">ล้านบาท · ส่วนต่าง = รายงานบัญชี − TRCLOUD</p></div></div>
+        <div class="tbl-wrap fs-t"><table><thead><tr><th>บรรทัด</th><th class="r">TRCLOUD</th><th class="r">รายงานบัญชี</th><th class="r">ส่วนต่าง</th><th class="r">ปีก่อน (บัญชี)*</th></tr></thead><tbody>${lineRows}</tbody></table></div>
+        <p class="note" style="margin-top:8px">การจัดกลุ่มบรรทัดต่างกัน: รายงานบัญชีย้ายค่าแรงทางตรง (512) และค่าซ่อม (513) ไปอยู่ใน SG&A และแยก Provision (หนี้สงสัยจะสูญ 5312000 + ผลประโยชน์พนักงาน 5301007–8) ไว้ใต้ EBITDA — ส่วนต่างรายบรรทัดจึงรวมผลของการจัดกลุ่ม ส่วนต่างของ EBT คือผลของรายการปรับจริง
+        · * ปีก่อน (2568) มีเฉพาะในรายงานบัญชี ยังไม่มีใน TRCLOUD และปี 2568 ยังไม่บันทึกบัญชีสัญญาเช่าการเงิน — ใช้อ้างอิงเท่านั้น</p></section>
+      <section class="card"><div class="head"><div><h2>ส่วนต่างมาจากไหน (${esc(perTxt)})</h2><p class="sub">ผลของรายการปรับนอกระบบ แยกตามประเภท · บาท · กดแถวเพื่อดูรายบัญชีรายเดือน</p></div></div>
+        <div class="tbl-wrap"><table><thead><tr><th>ประเภทรายการปรับ</th><th class="r">ผลต่อรายได้</th><th class="r">ผลต่อกำไร</th></tr></thead><tbody>${kindRows}
+          <tr class="sum"><td>รวมรายการปรับ = ส่วนต่างกำไรก่อนภาษี</td><td class="r num">${bt(K.reduce((s, k) => s + ms.reduce((t, m) => t + (g.kinds[k].income[m] || 0), 0), 0))}</td><td class="r num">${bt(adj)}</td></tr></tbody></table></div>
+        <p class="note" style="margin-top:8px">รายการที่ "ไม่กระทบกำไร" เปลี่ยนแค่การแสดงรายได้/ต้นทุน/ค่าใช้จ่าย · ตัวเลขผลต่อกำไรติดลบ = รายงานบัญชีมีกำไรน้อยกว่า TRCLOUD</p>
+        <button class="btn" style="margin-top:8px" ${drill(() => openTable(cmpAccTable(null)))}>ดูรายการปรับทั้งหมดรายบัญชี</button></section>
+    </div>
+    <section class="card"><div class="head"><div><h2>กระทบยอดกำไรก่อนภาษีรายเดือน</h2><p class="sub">บาท · TRCLOUD + รายการปรับนอกระบบ = รายงานบัญชี</p></div></div>
+      <div class="tbl-wrap ytd-t"><table style="min-width:${260 + (MS.length + 1) * 105}px"><thead><tr><th>บาท</th>${MS.map(m => `<th class="r">${thM(m)}</th>`).join('')}<th class="r">รวม</th></tr></thead><tbody>
+        ${[['EBT ตาม TRCLOUD', 'trcloud'], ['รายการปรับนอกระบบ', 'adj'], ['EBT ตามรายงานบัญชี', 'file', 1], ['ส่วนต่างที่อธิบายไม่ได้', 'resid']].map(([l, k, s]) => `<tr class="${s ? 'sum' : k === 'resid' ? 'ytd-pct' : ''}"><td>${l}</td>${MS.map(m => `<td class="r num">${k === 'resid' ? (Math.abs(g.bridge[m].resid) <= 100 ? '<span class="fs-up">✓ 0</span>' : `<span class="fs-dn">${bt(g.bridge[m].resid)}</span>`) : bt(g.bridge[m][k])}</td>`).join('')}<td class="r num"><b>${k === 'resid' ? (ok ? '<span class="fs-up">✓ 0</span>' : bt(resid)) : bt(MS.reduce((t, m) => t + g.bridge[m][k], 0))}</b></td></tr>`).join('')}
+      </tbody></table></div></section>
+    ${g.notes.length ? `<section class="card"><h2>หมายเหตุอธิบายผลการดำเนินงาน (จากไฟล์ฝ่ายบัญชี)</h2><ul class="note" style="margin:8px 0 0;padding-left:18px">${g.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></section>` : ''}
+    <p class="note">ไฟล์ ${esc(g.source.file)} · SHA-256 ${esc(g.source.sha256.slice(0, 12))} · ใช้เพื่อเทียบเท่านั้น ตัวเลขในหน้า Financial Summary / Management P&L / YTD ยังมาจาก TRCLOUD</p>`;
   }
 
   /* ---------- การขาย › ลูกค้าใหม่และโอกาสขาย (CRM/BD) ---------- */
@@ -981,7 +1163,7 @@
 
   /* ---------- หน้าที่มีหน้าย่อย: การขาย · การเงิน · ปฏิบัติการ ---------- */
   const pSales = () => segTabs('sales') + ({ billing: pBilling, crm: pCRM }[subOf('sales')])();
-  const pFin = () => segTabs('fin') + ({ pl: pPL, recv: pRecv, pay: pPay }[subOf('fin')])();
+  const pFin = () => segTabs('fin') + ({ sum: finSummary, pl: () => FIN() ? finPnl() : pPL(), ytd: finYtd, cmp: finCompare, recv: pRecv, pay: pPay }[subOf('fin')])();
   const pOpsGrp = () => segTabs('ops') + ({ prod: pOps, maint: pMaint }[subOf('ops')])();
   const pProjGrp = () => (S.projects ? segTabs('proj') : '') + pProj();
 
@@ -991,7 +1173,12 @@
     const asofTxt = thD(m.asof), cmp = M.compareMonth(S, st.ym, F());
     /* หน้าโครงการใช้ข้อมูล ClickUp ซึ่งไม่มีงวดบัญชีและไม่ผูกกับพื้นที่ OM — ปิดตัวกรองเดือน/พื้นที่ไว้
        แล้วบอกตรง ๆ ว่าใช้ตัวกรองของหน้านั้นเอง เพื่อไม่ให้เข้าใจว่ากรองแล้วทั้งที่ตัวเลขไม่เปลี่ยน */
-    if (st.page === 'proj') {
+    const finLedger = st.page === 'fin' && ['sum', 'pl', 'ytd', 'cmp'].indexOf(subOf('fin')) >= 0 && FIN();
+    if (finLedger) {
+      $('#filters').innerHTML = `<div class="hint" style="flex:1 1 auto">หน้านี้ใช้<b>งวดบัญชีจาก Ledger</b> ของ TRCLOUD (ม.ค.–${thM(FIN().last)}) และมีตัวเลือกเดือนของตัวเอง — ตัวกรองเดือน/พื้นที่ของเอกสาร BL ไม่ใช้กับหน้านี้ (Ledger ไม่แยกพื้นที่)</div>
+        <button class="btn primary no-print" id="f-p">พิมพ์ / บันทึก PDF</button>`;
+      $('#f-p').onclick = () => window.print();
+    } else if (st.page === 'proj') {
       const p = S.projects;
       $('#filters').innerHTML = `<div class="hint" style="flex:1 1 auto">ตัวกรอง<b> ปี / เดือน / พื้นที่</b> ใช้กับเอกสารบัญชี TRCLOUD จึงปิดไว้ในหน้านี้ — งานและโครงการมาจาก ClickUp ที่ไม่มีงวดบัญชีและไม่ผูกกับรหัสพื้นที่ OM · ใช้ตัวกรองของหน้านี้ (ค้นหา แผนงาน ประเภท สถานะ ผู้รับผิดชอบ สถานะข้อมูล) ด้านล่าง${p ? ' · ข้อมูล ClickUp ดึงเมื่อ ' + thT(p.meta.fetched_to) + ' (คนละเวลากับข้อมูลบัญชี)' : ''}</div>
         <button class="btn primary no-print" id="f-p">พิมพ์ / บันทึก PDF</button>`;
@@ -1009,12 +1196,15 @@
     }
     const pg = (PAGES.filter(p => p[0] === st.page)[0] || PAGES[0])[1], sb = subOf(st.page);
     const sbLabel = sb ? (SUBS[st.page].filter(x => x[0] === sb)[0] || [])[1] : '', key = sb ? st.page + '/' + sb : st.page;
-    $('#ptitle').textContent = pg + (sbLabel ? ' · ' + sbLabel : '') + (['exec', 'sales/billing', 'fin/pl', 'ops/maint'].indexOf(key) >= 0 ? ' · ' + thM(st.ym) : '');
+    $('#ptitle').textContent = pg + (sbLabel ? ' · ' + sbLabel : '') + (['exec', 'sales/billing', 'ops/maint'].indexOf(key) >= 0 || (key === 'fin/pl' && !FIN()) ? ' · ' + thM(st.ym) : '');
     $('#psub').textContent = 'SAM WATER SUPPLY · ' + ({
       'exec': 'สรุปสำหรับผู้บริหาร · อ่านได้ในหนึ่งนาที',
       'sales/billing': 'ยอดเรียกเก็บตามเอกสาร BL ใน TRCLOUD',
       'sales/crm': 'ลูกค้าใหม่และโอกาสขาย — ยังไม่มีแหล่งข้อมูล',
-      'fin/pl': 'งบบริหารประกอบจากสมุดรายวันแยกประเภท (get_ledger)',
+      'fin/sum': 'สรุปผลประกอบการสำหรับผู้บริหาร · TRCLOUD (Ledger) ตามงวดบัญชี',
+      'fin/pl': 'งบกำไรขาดทุนเพื่อการบริหารจาก Ledger ตามงวดบัญชี',
+      'fin/cmp': 'ตัวเลขจาก TRCLOUD เทียบกับรายงานผลการดำเนินงานของฝ่ายบัญชี พร้อมกระทบยอดทีละรายการ',
+      'fin/ytd': 'งบกำไรขาดทุนรายเดือนและยอดตามบัญชี ม.ค. ถึงเดือนล่าสุดที่ปิดรอบ',
       'fin/recv': 'ลูกหนี้และการรับชำระจากเอกสารบัญชีใน TRCLOUD',
       'fin/pay': 'เจ้าหนี้และภาระจัดซื้อจากเอกสารบัญชีใน TRCLOUD',
       'proj': 'โครงการ — ยังไม่ได้นำเข้าข้อมูล ClickUp',
